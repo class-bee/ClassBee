@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>校园 AI 个性化教学系统 · 单班试点量化验收标准</title>
+  <!-- 加载 Inter 字体，配合系统无衬线中文字体保障高分辨率清晰度 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ==========================================================================
+       1. 设计系统令牌（严格暗黑单色 SaaS Bento 风格，无彩色与背景纹理）
+       ========================================================================== */
+    :root {
+      /* 画布与视口纯色背景 */
+      --viewport-bg: #08080a;
+      --canvas-bg: #0d0d10;
+
+      /* Bento 卡片与嵌套子卡层级 */
+      --card-bg: #151519;
+      --sub-bg: #1c1c22;
+
+      /* 文字与纯白焦点层级 */
+      --text-primary: #f5f5f7;
+      --text-secondary: #9a9aa6;
+      --text-muted: #666672;
+      --ink-dark: #0d0d10;
+
+      /* 默认静息描边 */
+      --border-card: rgba(255, 255, 255, 0.08);
+      --border-sub: rgba(255, 255, 255, 0.06);
+
+      /* 圆角规范 */
+      --radius-card: 20px;
+      --radius-sub: 14px;
+      --radius-pill: 999px;
+
+      /* MagicBento 2 倍放大交互半径参数（300px -> 600px） */
+      --glow-radius: 600px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--viewport-bg);
+      color: var(--text-primary);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    /* ==========================================================================
+       2. 16:9 固定基准画布（1920x1080，JS 实时等比缩放居中）
+       ========================================================================== */
+    #stage-wrapper {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      transform-origin: center center;
+      background-color: var(--canvas-bg);
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 40px 120px rgba(0, 0, 0, 0.9);
+    }
+
+    /* 全局聚光灯（enableSpotlight）：半径放大 2 倍至 600px（宽高 1200px） */
+    #magic-spotlight {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1200px;
+      height: 1200px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 2;
+      opacity: 0;
+      transform: translate3d(-9999px, -9999px, 0);
+      background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.1) 0%,
+        rgba(255, 255, 255, 0.04) 40%,
+        transparent 72%
+      );
+      transition: opacity 0.3s ease;
+      will-change: transform, opacity;
+    }
+
+    /* ==========================================================================
+       3. 主版式三段式网格（Header + 2x2 总结网格 + 底部 16 周时间轴）
+       ========================================================================== */
+    .slide {
+      position: relative;
+      z-index: 4;
+      width: 100%;
+      height: 100%;
+      padding: 34px 44px 32px 44px;
+      display: grid;
+      grid-template-rows: 98px 1fr 236px;
+      gap: 18px;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    /* ==========================================================================
+       4. MagicBento 核心交互卡片样式（2x 发光边框 + 柔和内反射 + 点击涟漪）
+       ========================================================================== */
+    .bento-card {
+      position: relative;
+      overflow: hidden;
+      background-color: var(--card-bg);
+      border: 1px solid var(--border-card);
+      border-radius: var(--radius-card);
+      --glow-x: 50%;
+      --glow-y: 50%;
+      --glow-intensity: 0;
+      --glow-radius: 600px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+      cursor: pointer;
+    }
+
+    /* 卡片内部 600px 极低不透明度银白微光反射（保持文字清晰度） */
+    .bento-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: radial-gradient(
+        var(--glow-radius) circle at var(--glow-x) var(--glow-y),
+        rgba(255, 255, 255, calc(var(--glow-intensity) * 0.045)) 0%,
+        rgba(255, 255, 255, calc(var(--glow-intensity) * 0.015)) 44%,
+        transparent 72%
+      );
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* enableBorderGlow：600px 邻近感知 2px 银白精准描边发光 */
+    .bento-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      padding: 2px;
+      border-radius: inherit;
+      background: radial-gradient(
+        var(--glow-radius) circle at var(--glow-x) var(--glow-y),
+        rgba(255, 255, 255, calc(var(--glow-intensity) * 0.78)) 0%,
+        rgba(255, 255, 255, calc(var(--glow-intensity) * 0.22)) 42%,
+        transparent 70%
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    .bento-card > *:not(.magic-ripple) {
+      position: relative;
+      z-index: 2;
+    }
+
+    /* clickEffect：半径放大 2 倍的银白点击水波涟漪（780ms） */
+    .magic-ripple {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 5;
+      background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.28) 0%,
+        rgba(255, 255, 255, 0.11) 42%,
+        rgba(255, 255, 255, 0.03) 64%,
+        transparent 76%
+      );
+      transform: scale(0);
+      opacity: 0.85;
+      animation: magicRippleExpand 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes magicRippleExpand {
+      0% {
+        transform: scale(0);
+        opacity: 0.85;
+      }
+      100% {
+        transform: scale(1);
+        opacity: 0;
+      }
+    }
+
+    /* intro：优雅交错入场动效（关闭 3D 倾斜与磁吸偏移，保证版面沉稳） */
+    .intro-item {
+      opacity: 0;
+      transform: translateY(14px);
+      animation: introFadeUp 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation-delay: var(--intro-delay, 0ms);
+    }
+
+    @keyframes introFadeUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* ==========================================================================
+       5. 单色胶囊与徽章体系
+       ========================================================================== */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.2;
+      padding: 5px 12px;
+      white-space: nowrap;
+      letter-spacing: 0.03em;
+    }
+
+    /* 常规暗色描边胶囊 */
+    .pill-subtle {
+      background-color: var(--sub-bg);
+      color: var(--text-secondary);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .pill-muted {
+      background-color: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* 仅限三处焦点使用的纯白反白高亮胶囊 */
+    .pill-hero-white {
+      background-color: var(--text-primary);
+      color: var(--ink-dark);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    /* ==========================================================================
+       6. 顶部栏（Header）
+       ========================================================================== */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .header-left {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .kicker-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .title {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      line-height: 1.15;
+    }
+
+    .title-sub {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+    }
+
+    .meta-group {
+      display: flex;
+      align-items: stretch;
+      gap: 12px;
+    }
+
+    .meta-card {
+      border-radius: var(--radius-sub);
+      padding: 13px 20px;
+      min-width: 224px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .meta-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .meta-val {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       7. 中部 2×2 宽松总结网格
+       ========================================================================== */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 18px;
+      min-height: 0;
+    }
+
+    .main-card {
+      padding: 22px 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 0;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 13px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      flex-shrink: 0;
+    }
+
+    .card-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.015em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-title .idx {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .card-caption {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    /* -------------------- Card 01: 六大 AI 核心能力 -------------------- */
+    .ai-rows {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      flex: 1;
+      padding-top: 14px;
+    }
+
+    .ai-row {
+      background-color: var(--sub-bg);
+      border: 1px solid var(--border-sub);
+      border-radius: var(--radius-sub);
+      padding: 13px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex: 1;
+    }
+
+    .ai-row-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .ai-indicator {
+      width: 3px;
+      height: 24px;
+      border-radius: 99px;
+      background-color: var(--text-primary);
+    }
+
+    .ai-row:nth-child(2) .ai-indicator {
+      opacity: 0.58;
+    }
+
+    .ai-row:nth-child(3) .ai-indicator {
+      opacity: 0.34;
+    }
+
+    .ai-row-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .ai-row-metrics {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      text-align: right;
+    }
+
+    .ai-row-metrics strong {
+      color: var(--text-primary);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .ai-row-metrics .note {
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+
+    /* -------------------- Card 02: 本班学业纵向提升 -------------------- */
+    .score-layout {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      flex: 1;
+      padding-top: 14px;
+    }
+
+    .score-top {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .score-tile {
+      border-radius: var(--radius-sub);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* 焦点高亮 1：薄弱知识点 +10~15% 纯白反白核心卡 */
+    .score-tile.hero-white {
+      background-color: var(--text-primary);
+      color: var(--ink-dark);
+      border: 1px solid var(--text-primary);
+    }
+
+    .score-tile.dark-tile {
+      background-color: var(--sub-bg);
+      color: var(--text-primary);
+      border: 1px solid var(--border-sub);
+    }
+
+    .score-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .score-label {
+      font-size: 14.5px;
+      font-weight: 700;
+    }
+
+    .score-tile.hero-white .score-label {
+      color: #1f1f24;
+    }
+
+    .score-tile.dark-tile .score-label {
+      color: var(--text-secondary);
+    }
+
+    .sparkline-svg {
+      width: 68px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .score-kpi {
+      font-size: 42px;
+      font-weight: 800;
+      line-height: 1.05;
+      margin: 4px 0;
+    }
+
+    .score-desc {
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+
+    .score-tile.hero-white .score-desc {
+      color: #464650;
+      font-weight: 500;
+    }
+
+    .score-tile.dark-tile .score-desc {
+      color: var(--text-muted);
+    }
+
+    .score-strip {
+      background-color: var(--sub-bg);
+      border: 1px solid var(--border-sub);
+      border-radius: 12px;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .strip-metrics {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .strip-metrics strong {
+      color: var(--text-primary);
+      font-size: 17px;
+      font-weight: 800;
+      margin-left: 6px;
+    }
+
+    .strip-divider {
+      width: 1px;
+      height: 15px;
+      background-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .strip-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* -------------------- Card 03 & Card 04: 三列宽松大数字卡 -------------------- */
+    .triple-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      flex: 1;
+      padding-top: 14px;
+    }
+
+    .metric-tile {
+      background-color: var(--sub-bg);
+      border: 1px solid var(--border-sub);
+      border-radius: var(--radius-sub);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .tile-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tile-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .tile-kpi {
+      font-size: 36px;
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1.08;
+      margin: 10px 0 6px 0;
+      white-space: nowrap;
+    }
+
+    .tile-sub {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tile-foot {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.48;
+    }
+
+    .tile-foot strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       8. 底部 05 · 16周四阶段逐级通关门槛
+       ========================================================================== */
+    .timeline-card {
+      padding: 18px 26px 20px 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .timeline-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    /* 极简单色横向进度轨道（含 4 个阶段发光圆点） */
+    .progress-track {
+      position: relative;
+      height: 18px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      align-items: center;
+      margin: 6px 0 8px 0;
+    }
+
+    .progress-track::before {
+      content: "";
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      top: 50%;
+      height: 1.5px;
+      transform: translateY(-50%);
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.14) 0%,
+        rgba(255, 255, 255, 0.34) 68%,
+        rgba(245, 245, 247, 0.85) 100%
+      );
+      border-radius: 99px;
+    }
+
+    .track-node-wrap {
+      display: flex;
+      justify-content: center;
+      position: relative;
+      z-index: 2;
+    }
+
+    .track-node {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background-color: #9a9aa6;
+      box-shadow: 0 0 0 4px var(--card-bg), 0 0 12px rgba(255, 255, 255, 0.35);
+    }
+
+    /* 第 4 阶段节点纯白高亮 */
+    .track-node.final {
+      width: 11px;
+      height: 11px;
+      background-color: var(--text-primary);
+      box-shadow: 0 0 0 4px var(--card-bg), 0 0 16px rgba(245, 245, 247, 0.9);
+    }
+
+    .stages-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      flex: 1;
+    }
+
+    .stage-card {
+      background-color: var(--sub-bg);
+      border: 1px solid var(--border-sub);
+      border-radius: var(--radius-sub);
+      padding: 13px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stage-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stage-name {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .stage-body {
+      font-size: 12.8px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .stage-body strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       9. 右下角半透明悬浮演示控制栏
+       ========================================================================== */
+    .controls {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 100;
+      display: flex;
+      gap: 10px;
+      opacity: 0.28;
+      transition: opacity 0.24s ease;
+    }
+
+    .controls:hover {
+      opacity: 1;
+    }
+
+    .ctrl-btn {
+      background-color: rgba(21, 21, 25, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--text-primary);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: var(--radius-pill);
+      padding: 9px 18px;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .ctrl-btn:hover {
+      background-color: var(--text-primary);
+      color: var(--ink-dark);
+      border-color: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       10. 打印 / PDF 导出（保留 1920x1080 横向暗黑原色，隐藏悬浮控件与光斑）
+       ========================================================================== */
+    @media print {
+      @page {
+        size: 1920px 1080px landscape;
+        margin: 0;
+      }
+
+      html,
+      body {
+        width: 1920px !important;
+        height: 1080px !important;
+        background-color: #0d0d10 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      #stage-wrapper {
+        transform: none !important;
+        box-shadow: none !important;
+      }
+
+      .intro-item {
+        opacity: 1 !important;
+        transform: none !important;
+        animation: none !important;
+      }
+
+      #magic-spotlight,
+      .magic-ripple,
+      .controls {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 16:9 固定基准画布（1920x1080） -->
+  <div id="stage-wrapper">
+    <!-- 全局 600px 半径（1200x1200）银白柔光聚光灯 -->
+    <div id="magic-spotlight" aria-hidden="true"></div>
+
+    <main class="slide">
+      <!-- ==================== Row 1: 顶部栏 ==================== -->
+      <header class="header intro-item" style="--intro-delay: 0ms;">
+        <div class="header-left">
+          <div class="kicker-row">
+            <span class="pill pill-subtle">SINGLE-CLASS PILOT · 单班试点量化验收规范</span>
+          </div>
+          <h1 class="title">校园 AI 个性化教学系统 · 单班试点验收标准</h1>
+          <p class="title-sub">仅限单班纵向前后测 · 不对标外部行业线</p>
+        </div>
+
+        <div class="meta-group">
+          <div class="bento-card meta-card">
+            <span class="meta-label">验收范围</span>
+            <span class="meta-val num">1 个试点班（40~50人）</span>
+          </div>
+          <div class="bento-card meta-card">
+            <span class="meta-label">试点周期</span>
+            <span class="meta-val num">1 个完整学期（16周）</span>
+          </div>
+          <div class="bento-card meta-card">
+            <span class="meta-label">算法标尺</span>
+            <span class="meta-val num">200真题 + 20~30生学情</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- ==================== Row 2: 中部 2×2 宽松总结网格 ==================== -->
+      <section class="bento-grid">
+        <!-- 01 · 六大 AI 核心能力 -->
+        <article class="bento-card main-card intro-item" style="--intro-delay: 70ms;">
+          <div class="card-head">
+            <h2 class="card-title"><span class="idx num">01 ·</span>六大 AI 核心能力</h2>
+            <span class="card-caption">200道本校真题盲测 · 客观标定</span>
+          </div>
+          <div class="ai-rows">
+            <div class="ai-row">
+              <div class="ai-row-left">
+                <span class="ai-indicator" aria-hidden="true"></span>
+                <span class="ai-row-title">诊学与出题准确</span>
+              </div>
+              <div class="ai-row-metrics num">
+                核心标注 <strong>≥90%</strong> · 掌握度一致 <strong>≥85%</strong><span class="note">（严误 ≤5%）</span> · AI出题无错 <strong>≥95%</strong><span class="note">（精准 ≥90% / 变式 ≥85%）</span>
+              </div>
+            </div>
+
+            <div class="ai-row">
+              <div class="ai-row-left">
+                <span class="ai-indicator" aria-hidden="true"></span>
+                <span class="ai-row-title">档案真实且动态</span>
+              </div>
+              <div class="ai-row-metrics num">
+                事实零幻觉 <strong>≥98%</strong><span class="note">（错人 0%）</span> · 档案完整 <strong>100%</strong> · 动态更新 <strong>≥90%</strong><span class="note">（连对3次转掌握）</span> · 定时任务 <strong>≥99%</strong>
+              </div>
+            </div>
+
+            <div class="ai-row">
+              <div class="ai-row-left">
+                <span class="ai-indicator" aria-hidden="true"></span>
+                <span class="ai-row-title">建议与作业好用</span>
+              </div>
+              <div class="ai-row-metrics num">
+                教学建议有效采纳 <strong>≥65%</strong><span class="note">（废话/套话 ≤15%）</span> · AI出题直接布置采纳 <strong>≥70%</strong>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 02 · 本班学业纵向提升 -->
+        <article class="bento-card main-card intro-item" style="--intro-delay: 130ms;">
+          <div class="card-head">
+            <h2 class="card-title"><span class="idx num">02 ·</span>本班学业纵向提升</h2>
+            <span class="card-caption">期初基线 vs. 期末对比</span>
+          </div>
+          <div class="score-layout">
+            <div class="score-top">
+              <!-- 焦点高亮 1：纯白反白核心卡 -->
+              <div class="score-tile hero-white">
+                <div class="score-head">
+                  <span class="score-label">薄弱知识点得分率</span>
+                  <svg class="sparkline-svg" viewBox="0 0 68 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M2 20 C12 18, 17 13, 27 14 C37 15, 43 8, 53 9 C59 9.5, 63 5, 66 2" stroke="#0D0D10" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M2 20 C12 18, 17 13, 27 14 C37 15, 43 8, 53 9 C59 9.5, 63 5, 66 2 L66 24 L2 24 Z" fill="rgba(13,13,16,0.08)" />
+                  </svg>
+                </div>
+                <div class="score-kpi num">+10~15%</div>
+                <div class="score-desc">二次考核提升，短期核心显效</div>
+              </div>
+
+              <!-- 炭灰对比卡 -->
+              <div class="score-tile dark-tile">
+                <div class="score-head">
+                  <span class="score-label">中游(腰部)学生提分</span>
+                </div>
+                <div class="score-kpi num">+4~6%</div>
+                <div class="score-desc">排名 30%~70% 均分提升</div>
+              </div>
+            </div>
+
+            <div class="score-strip num">
+              <div class="strip-metrics">
+                <span>全班平均得分率<strong>+2~4%</strong></span>
+                <span class="strip-divider" aria-hidden="true"></span>
+                <span>及格率 / 优秀率<strong>+3~5%</strong></span>
+              </div>
+              <span class="strip-note">统一难度折算</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- 03 · 减负增效与教师口碑 -->
+        <article class="bento-card main-card intro-item" style="--intro-delay: 190ms;">
+          <div class="card-head">
+            <h2 class="card-title"><span class="idx num">03 ·</span>减负增效与教师口碑</h2>
+            <span class="card-caption">学生减负 · 教师提效 · 学情预警</span>
+          </div>
+          <div class="triple-grid">
+            <div class="metric-tile">
+              <div>
+                <div class="tile-label">学生减负</div>
+                <div class="tile-kpi num">-15~25%</div>
+                <div class="tile-sub">作业时长减少</div>
+              </div>
+              <div class="tile-foot num">同类错题复错率降 <strong>≥40%</strong></div>
+            </div>
+
+            <div class="metric-tile">
+              <div>
+                <div class="tile-label">教师提效与口碑</div>
+                <div class="tile-kpi num">≥30%</div>
+                <div class="tile-sub">备课降 / 讲评升</div>
+              </div>
+              <div class="tile-foot num">
+                分层推送 <strong>≥1~2次/周</strong> · 周活 <strong>≥80%</strong> · 满意度 <strong>≥4.0/5.0</strong>
+              </div>
+            </div>
+
+            <div class="metric-tile">
+              <div>
+                <div class="tile-label">班级学情预警</div>
+                <div class="tile-kpi num">≥90%</div>
+                <div class="tile-sub">滑坡干预闭环</div>
+              </div>
+              <div class="tile-foot">连降超10%或核心点亮红灯触发</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 04 · 系统运行基线与安全红线 -->
+        <article class="bento-card main-card intro-item" style="--intro-delay: 250ms;">
+          <div class="card-head">
+            <h2 class="card-title"><span class="idx num">04 ·</span>系统运行基线与安全红线</h2>
+            <span class="card-caption">拒绝人工后台兜底 · 全链路自动化</span>
+          </div>
+          <div class="triple-grid">
+            <div class="metric-tile">
+              <div>
+                <div class="tile-label">核心闭环实现</div>
+                <div class="tile-kpi num">100%</div>
+                <div class="tile-sub">P0 全链路自动跑通</div>
+              </div>
+              <div class="tile-foot num">P1 辅助功能实现率 <strong>≥70%</strong></div>
+            </div>
+
+            <div class="metric-tile">
+              <div>
+                <div class="tile-label">录入与 OCR</div>
+                <div class="tile-kpi num">≤5 min</div>
+                <div class="tile-sub">单班单次录入</div>
+              </div>
+              <div class="tile-foot num">印刷OCR <strong>≥98%</strong> · 手写 <strong>≥90%</strong></div>
+            </div>
+
+            <div class="metric-tile">
+              <div>
+                <div class="tile-header">
+                  <span class="tile-label">可用性与安全</span>
+                  <!-- 焦点高亮 2：纯白反白安全红线胶囊 -->
+                  <span class="pill pill-hero-white" style="padding: 3px 10px; font-size: 11px;">0 事故 · 零容忍</span>
+                </div>
+                <div class="tile-kpi num">≥99%</div>
+                <div class="tile-sub">系统可用性</div>
+              </div>
+              <div class="tile-foot">数据丢失 / 错配 / 隐私泄露严禁发生</div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ==================== Row 3: 底部 05 · 16周四阶段逐级通关门槛 ==================== -->
+      <footer class="bento-card timeline-card intro-item" style="--intro-delay: 310ms;">
+        <div class="timeline-head">
+          <h2 class="card-title"><span class="idx num">05 ·</span>16周四阶段逐级通关门槛</h2>
+          <span class="pill pill-subtle">上一阶段通过方可进入下一阶段 · 优先数/理/英 · 内置教师一键纠偏</span>
+        </div>
+
+        <!-- 极简单色横向进度轨道（含 4 个阶段发光圆点） -->
+        <div class="progress-track" aria-hidden="true">
+          <div class="track-node-wrap"><span class="track-node"></span></div>
+          <div class="track-node-wrap"><span class="track-node"></span></div>
+          <div class="track-node-wrap"><span class="track-node"></span></div>
+          <div class="track-node-wrap"><span class="track-node final"></span></div>
+        </div>
+
+        <div class="stages-grid">
+          <div class="bento-card stage-card">
+            <div class="stage-top">
+              <span class="stage-name">阶段 1 · 冷启动与算法盲测</span>
+              <span class="pill pill-muted num" style="padding: 3px 9px; font-size: 11.5px;">W1~W2</span>
+            </div>
+            <div class="stage-body num">
+              200真题标注 <strong>≥90%</strong>、出题无错 <strong>≥95%</strong>；P0核心闭环 <strong>100%</strong> 无阻塞 Bug
+            </div>
+          </div>
+
+          <div class="bento-card stage-card">
+            <div class="stage-top">
+              <span class="stage-name">阶段 2 · 单班教学跑通</span>
+              <span class="pill pill-muted num" style="padding: 3px 9px; font-size: 11.5px;">W3~W6</span>
+            </div>
+            <div class="stage-body num">
+              录入/组卷 <strong>≤5min</strong>、周活 <strong>≥80%</strong>；<strong>≥2次</strong>档案自动清洗、零幻觉 <strong>≥98%</strong>
+            </div>
+          </div>
+
+          <div class="bento-card stage-card">
+            <div class="stage-top">
+              <span class="stage-name">阶段 3 · 期中阶段性验收</span>
+              <span class="pill pill-muted num" style="padding: 3px 9px; font-size: 11.5px;">W7~W10</span>
+            </div>
+            <div class="stage-body num">
+              薄弱点二次得分 <strong>+10~15%</strong>；复错率降 <strong>≥30%</strong>；AI建议与出题采纳 <strong>≥65%</strong>
+            </div>
+          </div>
+
+          <div class="bento-card stage-card">
+            <div class="stage-top">
+              <span class="stage-name">阶段 4 · 期末终验与结题</span>
+              <!-- 焦点高亮 3：纯白反白终验胶囊 -->
+              <span class="pill pill-hero-white num" style="padding: 3px 10px; font-size: 11.5px;">W11~W16 · 终验</span>
+            </div>
+            <div class="stage-body num">
+              全班 <strong>+2~4%</strong>、中游 <strong>+4~6%</strong>；满意度 <strong>≥4.0/5.0</strong>；<strong>0安全事故</strong> &amp; 可用性 <strong>≥99%</strong>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- 右下角半透明悬浮操作栏 -->
+  <div class="controls" aria-label="演示控制">
+    <button class="ctrl-btn" id="btn-fs" type="button">全屏演示</button>
+    <button class="ctrl-btn" id="btn-print" type="button">打印 / 导出 PDF</button>
+  </div>
+
+  <script>
+    (function () {
+      /**
+       * MagicBento 2 倍放大交互配置参数
+       * - 邻近发光边框半径：600px（全亮感知 300px，平滑衰减至 600px）
+       * - 全局聚光灯半径：600px（1200x1200px 光圈）
+       * - 点击涟漪半径：Math.max(maxDistanceToCorner * 2, 600)（直径至少 1200px）
+       * - 关闭星点、3D 倾斜与磁吸偏移，保证汇报版面沉稳清晰
+       */
+      const STAGE_W = 1920;
+      const STAGE_H = 1080;
+      const SPOTLIGHT_RADIUS = 600;       // 聚光灯半径放大 2 倍：300px -> 600px
+      const PROXIMITY_FULL = 300;         // 全亮感知距离放大 2 倍：300px
+      const PROXIMITY_FADE = 600;         // 平滑衰减距离放大 2 倍：600px
+      const MIN_RIPPLE_RADIUS = 600;      // 最小点击涟漪半径：600px（直径 >= 1200px）
+
+      const stage = document.getElementById('stage-wrapper');
+      const spotlight = document.getElementById('magic-spotlight');
+      const cards = Array.from(document.querySelectorAll('.bento-card'));
+      const btnFs = document.getElementById('btn-fs');
+      const btnPrint = document.getElementById('btn-print');
+
+      let currentScale = 1;
+      let rafId = null;
+      let latestPointer = null;
+
+      /**
+       * 1. 实时等比居中缩放 1920x1080 基准画布，确保任意分辨率无滚动条
+       */
+      function scaleStage() {
+        currentScale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
+        stage.style.transform = `scale(${currentScale})`;
+      }
+
+      /**
+       * 2. 更新全局 600px 聚光灯与大范围邻近感知发光边框
+       *    所有屏幕坐标均除以 currentScale，保障任意窗口/全屏下像素级精准对齐
+       */
+      function updateMagicEffects() {
+        rafId = null;
+        if (!latestPointer || currentScale <= 0) return;
+
+        const { clientX, clientY } = latestPointer;
+        const stageRect = stage.getBoundingClientRect();
+
+        // 换算为 1920x1080 基准画布内部坐标
+        const stageX = (clientX - stageRect.left) / currentScale;
+        const stageY = (clientY - stageRect.top) / currentScale;
+
+        const insideStage =
+          stageX >= -80 &&
+          stageX <= STAGE_W + 80 &&
+          stageY >= -80 &&
+          stageY <= STAGE_H + 80;
+
+        if (!insideStage) {
+          resetMagicEffects();
+          return;
+        }
+
+        // 平滑移动 1200x1200 全局聚光灯，使其中心严格对齐指针
+        spotlight.style.opacity = '1';
+        spotlight.style.transform = `translate3d(${(stageX - SPOTLIGHT_RADIUS).toFixed(1)}px, ${(stageY - SPOTLIGHT_RADIUS).toFixed(1)}px, 0)`;
+
+        // 计算每张 Bento 卡片的相对光斑中心与 300px/600px 邻近发光强度
+        for (let i = 0; i < cards.length; i++) {
+          const card = cards[i];
+          const rect = card.getBoundingClientRect();
+
+          const localX = (clientX - rect.left) / currentScale;
+          const localY = (clientY - rect.top) / currentScale;
+          const cardW = rect.width / currentScale;
+          const cardH = rect.height / currentScale;
+
+          // 计算光标到卡片外框的最短欧氏距离（卡片内为 0）
+          const dx = Math.max(-localX, 0, localX - cardW);
+          const dy = Math.max(-localY, 0, localY - cardH);
+          const edgeDist = Math.hypot(dx, dy);
+
+          let intensity = 0;
+          if (edgeDist <= PROXIMITY_FULL) {
+            intensity = 1;
+          } else if (edgeDist < PROXIMITY_FADE) {
+            intensity = (PROXIMITY_FADE - edgeDist) / (PROXIMITY_FADE - PROXIMITY_FULL);
+          }
+
+          card.style.setProperty('--glow-x', `${localX.toFixed(1)}px`);
+          card.style.setProperty('--glow-y', `${localY.toFixed(1)}px`);
+          card.style.setProperty('--glow-intensity', intensity.toFixed(3));
+        }
+      }
+
+      /**
+       * 鼠标移出视口或窗口失焦时柔顺复位光效
+       */
+      function resetMagicEffects() {
+        spotlight.style.opacity = '0';
+        for (let i = 0; i < cards.length; i++) {
+          cards[i].style.setProperty('--glow-intensity', '0');
+        }
+      }
+
+      document.addEventListener('pointermove', (e) => {
+        latestPointer = { clientX: e.clientX, clientY: e.clientY };
+        if (!rafId) {
+          rafId = window.requestAnimationFrame(updateMagicEffects);
+        }
+      }, { passive: true });
+
+      document.addEventListener('pointerleave', resetMagicEffects);
+      window.addEventListener('blur', resetMagicEffects);
+
+      /**
+       * 3. 点击涟漪（clickEffect）：半径放大 2 倍，按缩放比例精准对齐点击坐标
+       */
+      cards.forEach((card) => {
+        card.addEventListener('click', (e) => {
+          // 阻止嵌套阶段卡向上冒泡导致双重重叠涟漪
+          e.stopPropagation();
+          if (currentScale <= 0) return;
+
+          const rect = card.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / currentScale;
+          const y = (e.clientY - rect.top) / currentScale;
+          const w = rect.width / currentScale;
+          const h = rect.height / currentScale;
+
+          // 计算点击点到卡片四个角的最大距离，并将涟漪半径放大 2 倍（最小 600px）
+          const maxDistanceToCorner = Math.max(
+            Math.hypot(x, y),
+            Math.hypot(w - x, y),
+            Math.hypot(x, h - y),
+            Math.hypot(w - x, h - y)
+          );
+          const rippleRadius = Math.max(maxDistanceToCorner * 2, MIN_RIPPLE_RADIUS);
+          const diameter = rippleRadius * 2;
+
+          const ripple = document.createElement('span');
+          ripple.className = 'magic-ripple';
+          ripple.style.width = `${diameter.toFixed(1)}px`;
+          ripple.style.height = `${diameter.toFixed(1)}px`;
+          ripple.style.left = `${(x - rippleRadius).toFixed(1)}px`;
+          ripple.style.top = `${(y - rippleRadius).toFixed(1)}px`;
+
+          card.appendChild(ripple);
+
+          const cleanup = () => {
+            if (ripple.parentNode) {
+              ripple.parentNode.removeChild(ripple);
+            }
+          };
+          ripple.addEventListener('animationend', cleanup, { once: true });
+          setTimeout(cleanup, 860);
+        });
+      });
+
+      /**
+       * 4. 全屏演示与打印 / 导出 PDF 辅助功能
+       */
+      btnFs.addEventListener('click', () => {
+        try {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          } else {
+            document.exitFullscreen().catch(() => {});
+          }
+        } catch (err) {
+          // 忽略浏览器或 iframe 环境的全屏权限限制
+        }
+      });
+
+      btnPrint.addEventListener('click', () => {
+        window.print();
+      });
+
+      window.addEventListener('resize', scaleStage);
+      window.addEventListener('load', scaleStage);
+      scaleStage();
+    })();
+  </script>
+</body>
+</html>

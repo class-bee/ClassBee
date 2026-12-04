@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "topic", "description"],
+  "properties": {
+    "kind": {"type": "string", "enum": ["text", "picture", "sequence", "mixed"]},
+    "topic": {"type": "string"},
+    "description": {"type": "string"}
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "items"
+  ],
+  "properties": {
+    "summary": {
+      "type": "string"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnosis"
+      }
+    }
+  },
+  "title": "KnowledgeDiagnosisReport",
+  "$defs": {
+    "hypothesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inference",
+        "evidence"
+      ],
+      "properties": {
+        "inference": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stem",
+        "answer",
+        "solution_steps"
+      ],
+      "properties": {
+        "stem": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        },
+        "solution_steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnosis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "question_id",
+        "knowledge_points",
+        "error_hypotheses",
+        "solution_steps",
+        "variant"
+      ],
+      "properties": {
+        "question_id": {
+          "type": "string"
+        },
+        "knowledge_points": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "error_hypotheses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hypothesis"
+          }
+        },
+        "solution_steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "variant": {
+          "$ref": "#/$defs/variant"
+        }
+      }
+    }
+  }
+}

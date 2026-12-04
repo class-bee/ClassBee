@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Thanks</title>
+<style>
+:root{color-scheme:dark;--accent:#5b8cff;--ink:#ffffff;font-family:Inter,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;min-width:1080px;min-height:100%;background:#000000}
+body{min-height:100vh;color:#ffffff}
+.page{min-height:100vh;display:grid;place-items:center;padding:0 64px;background:#000000}
+.stage{height:400px;width:min(1120px,100%);position:relative;isolation:isolate;touch-action:none;outline:none;cursor:default}
+.composition{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;padding:40px;pointer-events:none}
+.thanks-row{display:flex;justify-content:center;align-items:center}
+.names{display:flex;flex-direction:column;align-items:center;gap:18px}
+.name-row{display:flex;justify-content:center;align-items:center;gap:28px;flex-wrap:nowrap}
+.word{display:inline-block;white-space:nowrap;font-size:2rem;font-weight:450;letter-spacing:-1px;line-height:1.45;color:#ffffff;user-select:none}
+.word.accent{color:#5b8cff;font-size:5rem;font-weight:600;letter-spacing:-3px;line-height:1.1}
+.stage.active .composition{visibility:hidden}
+.world{position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:layout paint}
+.world .word{position:absolute;left:0;top:0;will-change:transform;transform-origin:center;pointer-events:none}
+.stage.active{cursor:grab}.stage.dragging{cursor:grabbing}.stage.restoring{cursor:default}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+</head>
+<body>
+<main class="page">
+  <section id="stage" class="stage" tabindex="0" aria-label="文字散落互动区域" aria-describedby="instruction">
+    <p class="sr-only">Thanks Gongzhicheng Wanglijun Wangxinfang Jihongyu Lizixin Sunqiming Wangzhen Liuweixing</p>
+    <div class="composition" aria-hidden="true"><div class="thanks-row"><span class="word accent">Thanks</span></div><div class="names"><div class="name-row"><span class="word">Gongzhicheng</span><span class="word">Wanglijun</span><span class="word">Wangxinfang</span><span class="word">Jihongyu</span></div><div class="name-row"><span class="word">Lizixin</span><span class="word">Sunqiming</span><span class="word">Wangzhen</span><span class="word">Liuweixing</span></div></div></div>
+    <div id="world" class="world" aria-hidden="true"></div>
+  </section>
+  <p id="instruction" class="sr-only">鼠标移入文字区域触发散落，拖拽文字，静止两秒后复位。也可按 Enter 或空格触发，按 Escape 复位。</p>
+  <p id="status" class="sr-only" role="status" aria-live="polite">准备就绪。</p>
+</main>
+<script>
+(()=>{
+'use strict';
+// Matches the requested FallingText behavior; no external packages are needed.
+const config={trigger:'hover',fontSize:'2rem',gravity:1,restoreDelay:2,variant:'text',split:'words',order:'random',bounciness:.2,scatter:.5,stagger:.03,cursorPush:.5,mouseConstraintStiffness:.2,accentColor:'#5b8cff',draggable:true,wireframes:false};
+const stage=document.getElementById('stage'),world=document.getElementById('world'),originals=[...stage.querySelectorAll('.composition .word')],status=document.getElementById('status');
+let phase='ready',bodies=[],frame=0,startTime=0,lastTime=0,restoreTimer=0,restoreFrame=0,drag=null,pointer={x:-1000,y:-1000,vx:0,vy:0,time:0,inside:false},bounds={w:0,h:0},pendingRestore=false;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const random=(a,b)=>a+Math.random()*(b-a);
+function stagePoint(e){const r=stage.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+function armRestore(){clearTimeout(restoreTimer);if(phase==='falling'&&!drag)restoreTimer=setTimeout(restore,config.restoreDelay*1000)}
+function setPhase(value){phase=value;stage.dataset.phase=value}
+function originalBoxes(){const r=stage.getBoundingClientRect();bounds={w:r.width,h:r.height};return originals.map(el=>{const p=el.getBoundingClientRect();return {x:p.left-r.left+p.width/2,y:p.top-r.top+p.height/2,w:p.width,h:p.height,el}})}
+function start(){if(phase==='restoring')return;if(phase==='falling'){armRestore();return}const boxes=originalBoxes();const order=boxes.map((_,i)=>i);for(let i=order.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}world.innerHTML='';bodies=boxes.map((box,i)=>{const el=box.el.cloneNode(true);const style=getComputedStyle(box.el);el.style.fontWeight=style.fontWeight;el.style.width=box.w+'px';el.style.height=box.h+'px';world.append(el);const mass=Math.max(.65,box.w*box.h/6500);return {...box,el,homeX:box.x,homeY:box.y,vx:random(-220,220)*config.scatter,vy:random(-100,-30)*config.scatter,angle:0,omega:random(-2,2)*config.scatter,mass,invMass:1/mass,invInertia:12/(mass*(box.w*box.w+box.h*box.h)),delay:order.indexOf(i)*config.stagger,released:false}});setPhase('falling');stage.classList.add('active');startTime=lastTime=performance.now();status.textContent='文字正在散落，可拖动任意单词。静止两秒后自动复位。';draw();frame=requestAnimationFrame(tick);armRestore()}
+function vertices(b){const c=Math.cos(b.angle),s=Math.sin(b.angle),hw=b.w/2,hh=b.h/2;return [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]].map(([x,y])=>({x:b.x+x*c-y*s,y:b.y+x*s+y*c}))}
+function collision(a,b){if(!a.released||!b.released)return;const dx=b.x-a.x,dy=b.y-a.y;if(Math.abs(dx)>(a.w+a.h+b.w+b.h)/2||Math.abs(dy)>(a.w+a.h+b.w+b.h)/2)return;const axes=[{x:Math.cos(a.angle),y:Math.sin(a.angle)},{x:-Math.sin(a.angle),y:Math.cos(a.angle)},{x:Math.cos(b.angle),y:Math.sin(b.angle)},{x:-Math.sin(b.angle),y:Math.cos(b.angle)}];const va=vertices(a),vb=vertices(b);let penetration=Infinity,n=null;for(const axis of axes){const pa=va.map(p=>p.x*axis.x+p.y*axis.y),pb=vb.map(p=>p.x*axis.x+p.y*axis.y);const overlap=Math.min(Math.max(...pa),Math.max(...pb))-Math.max(Math.min(...pa),Math.min(...pb));if(overlap<=0)return;if(overlap<penetration){penetration=overlap;n=axis}}if(dx*n.x+dy*n.y<0)n={x:-n.x,y:-n.y};const inv=a.invMass+b.invMass;const correction=Math.max(penetration-.12,0)*.55/inv;a.x-=n.x*correction*a.invMass;a.y-=n.y*correction*a.invMass;b.x+=n.x*correction*b.invMass;b.y+=n.y*correction*b.invMass;const contact={x:(a.x+b.x)/2,y:(a.y+b.y)/2},ra={x:contact.x-a.x,y:contact.y-a.y},rb={x:contact.x-b.x,y:contact.y-b.y};let rvx=b.vx-b.omega*rb.y-a.vx+a.omega*ra.y,rvy=b.vy+b.omega*rb.x-a.vy-a.omega*ra.x;const vn=rvx*n.x+rvy*n.y;if(vn>=0)return;const cra=ra.x*n.y-ra.y*n.x,crb=rb.x*n.y-rb.y*n.x;const impulse=-(1+config.bounciness)*vn/(inv+cra*cra*a.invInertia+crb*crb*b.invInertia);const ix=n.x*impulse,iy=n.y*impulse;a.vx-=ix*a.invMass;a.vy-=iy*a.invMass;b.vx+=ix*b.invMass;b.vy+=iy*b.invMass;a.omega-=(ra.x*iy-ra.y*ix)*a.invInertia;b.omega+=(rb.x*iy-rb.y*ix)*b.invInertia;const tx=-n.y,ty=n.x;const friction=clamp(-(rvx*tx+rvy*ty)/inv,-impulse*.18,impulse*.18);a.vx-=tx*friction*a.invMass;a.vy-=ty*friction*a.invMass;b.vx+=tx*friction*b.invMass;b.vy+=ty*friction*b.invMass}
+function walls(b,dt){const c=Math.abs(Math.cos(b.angle)),s=Math.abs(Math.sin(b.angle)),hx=c*b.w/2+s*b.h/2,hy=s*b.w/2+c*b.h/2;const pad=3;if(b.x<hx+pad){b.x=hx+pad;if(b.vx<0)b.vx*=-config.bounciness;b.omega*=.9}if(b.x>bounds.w-hx-pad){b.x=bounds.w-hx-pad;if(b.vx>0)b.vx*=-config.bounciness;b.omega*=.9}if(b.y<hy+pad){b.y=hy+pad;if(b.vy<0)b.vy*=-config.bounciness}if(b.y>bounds.h-hy-pad){b.y=bounds.h-hy-pad;if(b.vy>0)b.vy=b.vy<25?0:-b.vy*config.bounciness;b.vx*=Math.pow(.91,dt*60);b.omega*=Math.pow(.85,dt*60)}}
+function tick(t){if(phase!=='falling')return;const dt=Math.min((t-lastTime)/1000,.032);lastTime=t;const elapsed=(t-startTime)/1000,steps=4,h=dt/steps;for(let sub=0;sub<steps;sub++){for(const b of bodies){if(elapsed<b.delay)continue;b.released=true;b.vy+=1100*config.gravity*h;if(drag?.body===b){const c=Math.cos(b.angle),s=Math.sin(b.angle),ax=drag.localX*c-drag.localY*s,ay=drag.localX*s+drag.localY*c;const fx=(pointer.x-b.x-ax)*config.mouseConstraintStiffness*900-(b.vx-b.omega*ay)*19,fy=(pointer.y-b.y-ay)*config.mouseConstraintStiffness*900-(b.vy+b.omega*ax)*19;b.vx+=clamp(fx,-18000,18000)*h;b.vy+=clamp(fy,-18000,18000)*h;b.omega+=clamp((ax*fy-ay*fx)*b.mass*b.invInertia,-25,25)*h;b.omega*=Math.pow(.9,h*60)}b.vx=clamp(b.vx,-950,950);b.vy=clamp(b.vy,-1100,1100);b.omega=clamp(b.omega,-7,7);b.x+=b.vx*h;b.y+=b.vy*h;b.angle+=b.omega*h;b.vx*=Math.pow(.997,h*60);b.omega*=Math.pow(.995,h*60);walls(b,h)}for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++)collision(bodies[i],bodies[j]);for(const b of bodies)if(b.released)walls(b,h)}draw();frame=requestAnimationFrame(tick)}
+function draw(){for(const b of bodies)b.el.style.transform=`translate3d(${(b.x-b.w/2).toFixed(3)}px,${(b.y-b.h/2).toFixed(3)}px,0) rotate(${b.angle.toFixed(4)}rad)`}
+function restore(immediate=false){if(phase==='ready')return;if(drag){pendingRestore=true;return}clearTimeout(restoreTimer);cancelAnimationFrame(frame);cancelAnimationFrame(restoreFrame);if(immediate||reduced.matches){finishRestore();return}setPhase('restoring');stage.classList.add('restoring');const start=performance.now();const from=bodies.map(b=>({x:b.x,y:b.y,angle:b.angle}));const homes=originalBoxes();function animate(t){const p=clamp((t-start)/760,0,1),ease=1-Math.pow(1-p,4);bodies.forEach((b,i)=>{b.x=from[i].x+(homes[i].x-from[i].x)*ease;b.y=from[i].y+(homes[i].y-from[i].y)*ease;let angle=from[i].angle%(Math.PI*2);if(angle>Math.PI)angle-=Math.PI*2;if(angle<-Math.PI)angle+=Math.PI*2;b.angle=angle*(1-ease)});draw();if(p<1)restoreFrame=requestAnimationFrame(animate);else finishRestore()}restoreFrame=requestAnimationFrame(animate)}
+function finishRestore(){setPhase('ready');world.innerHTML='';bodies=[];stage.classList.remove('active','restoring','dragging');pendingRestore=false;status.textContent='文字已复位。再次移入鼠标或按 Enter 键。'}
+function bodyAt(p){for(let i=bodies.length-1;i>=0;i--){const b=bodies[i],dx=p.x-b.x,dy=p.y-b.y,c=Math.cos(b.angle),s=Math.sin(b.angle),x=dx*c+dy*s,y=-dx*s+dy*c;if(Math.abs(x)<=b.w/2+4&&Math.abs(y)<=b.h/2+4)return {body:b,localX:x,localY:y}}return null}
+stage.addEventListener('pointerenter',e=>{pointer.inside=true;Object.assign(pointer,stagePoint(e),{time:performance.now(),vx:0,vy:0});if(e.pointerType==='mouse'&&!reduced.matches)start()});
+stage.addEventListener('pointermove',e=>{const p=stagePoint(e),now=performance.now(),dt=Math.max(.016,(now-pointer.time)/1000),dx=p.x-pointer.x,dy=p.y-pointer.y;Object.assign(pointer,p,{vx:clamp(dx/dt,-800,800),vy:clamp(dy/dt,-800,800),time:now});if(phase!=='falling')return;if(Math.hypot(dx,dy)>1){armRestore();if(!drag){for(const b of bodies){if(!b.released)continue;const bx=b.x-p.x,by=b.y-p.y,dist=Math.hypot(bx,by),radius=Math.max(45,b.w*.35);if(dist<radius){const strength=(1-dist/radius)*config.cursorPush;b.vx+=pointer.vx*strength*.085;b.vy+=pointer.vy*strength*.085-12*strength;b.omega+=(dx-by*.02)*strength*.02}}}}});
+stage.addEventListener('pointerleave',()=>{pointer.inside=false;armRestore()});
+stage.addEventListener('pointerdown',e=>{if(e.button!==0)return;if(phase==='ready')start();if(phase!=='falling'||!config.draggable)return;Object.assign(pointer,stagePoint(e),{time:performance.now()});const target=bodyAt(pointer);if(target){drag=target;drag.body.released=true;drag.body.delay=0;drag.body.el.style.zIndex='2';clearTimeout(restoreTimer);stage.setPointerCapture(e.pointerId);stage.classList.add('dragging');e.preventDefault()}});
+function release(e){if(drag){drag.body.el.style.zIndex='';drag=null;stage.classList.remove('dragging');if(stage.hasPointerCapture(e.pointerId))stage.releasePointerCapture(e.pointerId)}if(pendingRestore){pendingRestore=false;restore()}else armRestore()}
+stage.addEventListener('pointerup',release);stage.addEventListener('pointercancel',release);stage.addEventListener('lostpointercapture',()=>{if(drag){drag=null;stage.classList.remove('dragging');armRestore()}});
+stage.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();start()}if(e.key==='Escape'){drag=null;restore()}});
+let resizeTimer;addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{drag=null;restore(true)},100)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){drag=null;restore(true)}});
+setPhase('ready');
+})();</script>
+</body>
+</html>

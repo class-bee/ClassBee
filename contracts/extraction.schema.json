@@ -1,0 +1,177 @@
+{
+  "title": "MistakeExtraction",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "candidates"
+  ],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/candidate"
+      }
+    }
+  },
+  "$defs": {
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "page",
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "page": {
+          "type": "integer"
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      }
+    },
+    "mark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "region",
+        "visible_text"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "cross",
+            "slash",
+            "deduction",
+            "uncertain"
+          ]
+        },
+        "region": {
+          "$ref": "#/$defs/region"
+        },
+        "visible_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "text"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "question_no",
+        "stem",
+        "options",
+        "student_answer",
+        "answer_status",
+        "marks",
+        "question_regions",
+        "missing_parts"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "matched",
+            "uncertain",
+            "unmatched"
+          ]
+        },
+        "question_no": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          }
+        },
+        "student_answer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "answer_status": {
+          "type": "string",
+          "enum": [
+            "readable",
+            "blank",
+            "unreadable",
+            "not_visible"
+          ]
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mark"
+          }
+        },
+        "question_regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/region"
+          }
+        },
+        "missing_parts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "question_no",
+              "stem",
+              "options",
+              "student_answer",
+              "diagram"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
