@@ -1,4 +1,5 @@
 import {pageTabs} from './paper-preview.js';
+import {paperFormLink} from './batch-papers.js';
 import {figureData, figureEditor, questionLabel, questionPhoto} from './question-figure.js';
 
 export function documentLabel(source) {
@@ -9,7 +10,7 @@ export function documentIndex(source, classroom, documents, ui) {
   const {heading, escape, button, icon} = ui;
   const label = documentLabel(source);
   return `${heading(label, `${escape(classroom || '请先选择班级')} · 一份空白卷对应同一次作业或考试`,
-    button(`新建${label}`, 'new-paper', 'plus', 'primary', `data-source="${source}"`))}
+    paperFormLink(icon) + button(`新建${label}`, 'new-paper', 'plus', 'primary', `data-source="${source}"`))}
     <section class="panel">${documents.length ? `<div class="paper-doc-list">${documents.map(doc => `
       <a class="paper-doc-row" href="#paper/${escape(doc.id)}"><span>${icon('file')}</span>
         <span><strong>${escape(doc.title)}</strong><small>${escape(doc.occurred_on)} · ${doc.page_count} 张空白卷 · ${doc.questions.length} 道原题</small></span>
@@ -25,6 +26,9 @@ export function templateEditor(draft, topics, ui) {
   <div class="capture-grid">
     <section class="panel" data-paper-drop="template">
       <div class="panel-head"><div><h2>空白试卷</h2><p class="panel-caption">逐页核对空白卷题干、选项和知识点</p></div></div>
+      <div class="notice"><strong>作业与考试识别模板</strong>
+        <p>下载后替换标题和示例题，保留每页的姓名、学号栏。打印后拍摄整页空白卷，在下方上传。</p>
+        ${paperFormLink(ui.icon)}</div>
       <input id="template-file" type="file" accept="image/*,.png,.heic,.heif" multiple hidden>
       <div class="drop-area ${draft.photo ? 'compact-drop' : ''}"><h3>拖入空白卷照片</h3><p>支持 PNG · 可多选或分批添加 · 每份最多 12 张</p>
         ${button('选择空白卷照片', 'choose-template', 'upload', 'primary', disabled)}</div>
@@ -87,7 +91,8 @@ export function documentDetail(doc, people, ui, page = 0) {
   const originals = doc.questions.filter(q => (q.page || 1) === page + 1);
   return `${heading(escape(doc.title), `${escape(doc.classroom)} · ${escape(doc.occurred_on)} · ${documentLabel(doc.source)}`,
     `<a class="button secondary" href="#${doc.source}">返回${documentLabel(doc.source)}</a>` +
-      button('上传学生批改卷', 'upload-graded', 'camera', 'primary', `data-id="${escape(doc.id)}"`))}
+      button('上传单个学生批改卷', 'upload-graded', 'camera', 'secondary', `data-id="${escape(doc.id)}"`) +
+      `<a class="button primary" href="#paper-batch/${escape(doc.id)}">${icon('upload')}批量上传批改卷</a>`)}
     <div class="capture-grid">
       <section class="panel"><div class="panel-head"><div><h2>空白卷上的错题分布</h2>
         <p class="panel-caption">点击题框查看出错学生。已收录 ${doc.submitted.length} / ${people.length} 份。</p></div></div>

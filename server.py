@@ -25,6 +25,7 @@ from backend.services.record_fields import SUBJECTS, extract_tags, record_detail
 from backend.services import delivery_demo
 from backend.services import diagnosis
 from backend.services import paper_documents
+from backend.services import paper_identity
 from backend.services.template_matching import match_to_template, matching_page
 from backend.services.visual_questions import describe_sequences
 from backend.ai import client as vision
@@ -299,16 +300,19 @@ def read_paper_photos(photos):
     return [(image, image_type(image)) for image in images]
 
 
-def recognize(data, mime, use_vision=False, vision_target=None, document=None, template=False, original_page=None):
+def recognize(data, mime, use_vision=False, vision_target=None, document=None, template=False, original_page=None,
+              identity_roster=None):
     if original_page is not None and (not document or type(original_page) is not int
                                       or not 1 <= original_page <= document.get("page_count", 1)):
         raise ValueError("请选择此文档内的空白卷页。")
     selected = original_page or (1 if document and document.get("page_count", 1) == 1 else None)
+    identity = {} if identity_roster is None else {"identity": paper_identity.identify([], identity_roster)}
     if not scanner_ready():
         if scanner_build and scanner_build.is_alive():
-            return {"rows": [], "retry": True, "template_page": selected,
+            return {**identity, "rows": [], "retry": True, "template_page": selected,
                     "message": "正在后台准备本机识别。照片已载入，可先填写记录，稍后点「重新识别」。"}
-        return {"rows": [], "template_page": selected, "message": "本机 OCR 尚未启用。可以在原图上手动框选错题。"}
+        return {**identity, "rows": [], "template_page": selected,
+                "message": "本机 OCR 尚未启用。可以在原图上手动框选错题。"}
     with tempfile.TemporaryDirectory() as tmp:
         input_file = Path(tmp) / ("paper" + mimetypes.guess_extension(mime, strict=False)
                                  if mimetypes.guess_extension(mime, strict=False) else "paper.heic")
@@ -319,6 +323,8 @@ def recognize(data, mime, use_vision=False, vision_target=None, document=None, t
             run = subprocess.run([str(HELPER), "scan", str(input_file), str(output_file)],
                                  capture_output=True, check=True, timeout=35)
             scan = json.loads(run.stdout)
+            if identity_roster is not None:
+                identity["identity"] = paper_identity.identify(scan["lines"], identity_roster)
             probe = heading_probe(scan)
             if probe:
                 try:
@@ -386,7 +392,7 @@ def recognize(data, mime, use_vision=False, vision_target=None, document=None, t
             else:
                 message = "已对齐空白卷，未找到疑似错题标记。可补题，或确认无错题后归档。"
         normalized = output_file.read_bytes() if output_file.exists() else b""
-        result = {"rows": rows, "message": message, "mode": mode}
+        result = {**identity, "rows": rows, "message": message, "mode": mode}
         for row in rows:
             row.pop("sequences", None)
         if document:
@@ -653,6 +659,7 @@ class Handler(BaseHTTPRequestHandler):
                         "components/student-picker.js", "components/record-form.js", "components/paper-preview.js",
                         "components/model-settings.js", "components/diagnosis-report.js", "components/math.js",
                         "components/paper-documents.js", "components/question-figure.js", "components/delivery-preview.js",
+                        "components/batch-papers.js", "paper-form.docx",
                         "vendor/katex/katex.min.js", "vendor/katex/katex.min.css") or re.fullmatch(
                            r"vendor/katex/fonts/KaTeX_[A-Za-z0-9-]+\.(woff2?|ttf)", name):
                 file = STATIC / name
@@ -699,12 +706,19 @@ class Handler(BaseHTTPRequestHandler):
                 data = read_base64(payload.get("photo"), MAX_IMAGE)
                 doc_id = payload.get("document_id")
                 document = None
+                identity_roster = None
+                identify_student = payload.get("identify_student") is True
                 if doc_id and path == "/api/ocr":
                     with closing(database()) as db:
                         document = paper_documents.get(db, field(doc_id, 80))
-                return self.send_json(recognize(data, image_type(data), payload.get("vision") is True,
+                        if identify_student:
+                            identity_roster = list(db.execute(
+                                "SELECT id, name, number FROM students WHERE classroom = ?", (document["classroom"],)))
+                if identify_student and identity_roster is None:
+                    raise ValueError("请先打开选定班级的作业或考试文档。")
+                return self.send_json(recognize(data, image_type(data), not identify_student and payload.get("vision") is True,
                                                 payload.get("vision_target"), document, path == "/api/template-ocr",
-                                                payload.get("template_page")))
+                                                payload.get("template_page"), identity_roster))
             with closing(database()) as db:
                 if path == "/api/delivery-demo":
                     result = delivery_demo.install(db, (STATIC / "template-paper.png").read_bytes())

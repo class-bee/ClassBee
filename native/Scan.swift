@@ -25,6 +25,7 @@ struct Line: Codable {
     let text: String
     let box: Box
     let slope: Double?
+    var confidence: Float? = nil
 }
 
 struct Mark: Codable {
@@ -356,7 +357,8 @@ func scanImage(input: String, output: String) throws -> Scan {
         }
         let span = result.topRight.x - result.topLeft.x
         let slope = span > 0.05 ? Double((result.topLeft.y - result.topRight.y) / span) : nil
-        return Line(text: candidate.string, box: Box(result.boundingBox), slope: slope)
+        return Line(text: candidate.string, box: Box(result.boundingBox), slope: slope,
+                    confidence: candidate.confidence)
     }
     let layout = darkLayout(image)
     return Scan(lines: lines, marks: redMarks(image), numbers: numbers,

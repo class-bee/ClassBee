@@ -264,6 +264,12 @@ dialog::backdrop { background: rgb(0 0 0 / 48%); }
 .tag-remove { border: 0; background: transparent; padding: 0 3px; color: var(--deep); line-height: 1; font-size: 1rem; }
 .record-note { white-space: pre-wrap; }
 .capture-grid > [data-paper-drop] > .field { margin-block: 8px; }
+.batch-paper-layout { display: grid; gap: var(--space-grid); }
+.batch-photo-row { padding-block: 12px; border-bottom: 1px solid var(--stroke); }
+.batch-photo-row .panel-head { flex-wrap: wrap; margin-bottom: 8px; overflow-wrap: anywhere; }
+.batch-group + .batch-group { margin-top: 12px; }
+.batch-group > summary { cursor: pointer; font-weight: 650; }
+.batch-group[open] > summary { margin-bottom: 12px; }
 [data-paper-drop] > .panel-head { margin-bottom: 16px; }
 [data-paper-drop] > .paper-page-info { align-items: center; margin-block: 12px; }
 [data-paper-drop] > .paper-page-info a { color: var(--ink); }

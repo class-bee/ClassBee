@@ -20,3 +20,8 @@ __pycache__/
 model-settings.json
 credentials.json
 secrets.json
+*.py[cod]
+*.sqlite-journal
+*.sqlite3-journal
+*.db-journal
+*.log

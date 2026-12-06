@@ -8,6 +8,7 @@ import {showDiagnosisReport} from './components/diagnosis-report.js';
 import {documentIndex, documentDetail, templateEditor, mistakeBank, exportBank} from './components/paper-documents.js';
 import {figureData, questionLabel, questionPhoto, renderQuestionCrops} from './components/question-figure.js';
 import {deliveryPreview} from './components/delivery-preview.js';
+import {batchGroups, batchView, MAX_BATCH_PHOTOS, PAPER_HEADER, paperFormLink} from './components/batch-papers.js';
 
 const paths = {
   book: '<path d="M4 5.5C7 4 9.5 4.7 12 6.5c2.5-1.8 5-2.5 8-1v13c-3-1.5-5.5-.8-8 1-2.5-1.8-5-2.5-8-1zM12 6.5v13M7 8.5l2 .5m6 0 2-.5"/>',
@@ -39,6 +40,7 @@ const pages = {
   overview: ['班级总览', 'grid'], roster: ['班级名单', 'users'],
   'delivery-preview': ['交付预览', 'file'],
   capture: ['随手录', 'camera'],
+  'paper-batch': ['批量上传批改卷', 'upload'],
   paper: ['试卷文档', 'file'], 'paper-new': ['新建文档', 'plus'], 'mistake-bank': ['共享错题集', 'book'],
   'admin-overview': ['班级状态', 'grid'], 'admin-exam': ['班级考试栏', 'file'],
   'admin-homework': ['班级作业栏', 'clipboard'], 'admin-ai': ['班级级 AI 学情分析', 'spark'],
@@ -58,6 +60,7 @@ let data, selectedClass, selectedStudent, draft, templateDraft, cameraStream, dr
 let recordFilter = 'all';
 let loadingDelivery = false;
 const viewedPaperPages = new Map();
+const batchUploads = new Map();
 const reports = new Map();
 
 function escape(value) {
@@ -353,11 +356,13 @@ function paperPanel() {
   const disabled = draft.processing || draft.saving ? 'disabled' : '';
   const doc = lookupDocument(draft.documentId);
   const total = doc?.page_count || 1;
-  return `<section class="panel" data-paper-drop="graded">
+  return `<section class="panel" ${draft.batch ? '' : 'data-paper-drop="graded"'}>
       <div class="panel-head"><div><h2>学生试卷或作业照片</h2><p class="panel-caption">逐张识别批改痕迹并匹配空白卷页</p></div></div>
+      ${doc && !draft.batch && !has ? `<div class="notice">${paperFormLink(icon)}
+        <p>要按卷首自动识别学生，请进入<a href="#paper-batch/${escape(doc.id)}">按姓名和学号上传</a>，可一次上传一张或多张照片。</p></div>` : ''}
       <input id="photo-file" type="file" multiple hidden accept="image/*,.png,.heic,.heif"><input id="photo-camera" type="file" hidden accept="image/*" capture="environment">
-      <div class="drop-area ${has ? 'compact-drop' : ''}"><h3>拖入批改卷照片</h3><p>支持 PNG · 可多选或分批添加 · 每份最多 12 张</p>
-         <div class="tools-row">${button('选择批改卷照片', 'choose-photo', 'upload', 'primary', disabled)}${button('现在拍照', 'camera', 'camera', 'secondary', disabled)}</div></div>
+      ${draft.batch ? '' : `<div class="drop-area ${has ? 'compact-drop' : ''}"><h3>拖入批改卷照片</h3><p>支持 PNG · 可多选或分批添加 · 每份最多 12 张</p>
+         <div class="tools-row">${button('选择批改卷照片', 'choose-photo', 'upload', 'primary', disabled)}${button('现在拍照', 'camera', 'camera', 'secondary', disabled)}</div></div>`}
       ${pageTabs(draft.pages.length, draft.activePage, 'graded-page', '批改卷照片', disabled)}
       ${has ? `<div class="paper-page-info"><span>${escape(draft.page.name)} · 第 ${draft.activePage + 1} / ${draft.pages.length} 张</span>
         ${draft.page.templatePage ? `<a href="/api/paper-template/${encodeURIComponent(doc.id)}/${draft.page.templatePage}" target="_blank" rel="noopener">查看空白卷第 ${draft.page.templatePage} 页</a>` : ''}</div>
@@ -365,12 +370,12 @@ function paperPanel() {
         <select id="original-page" class="select" ${disabled}>${option('', '请选择对应空白卷页', !draft.page.templatePage)}
           ${Array.from({length: total}, (_, index) => option(index + 1, `空白卷第 ${index + 1} 页`, index + 1 === draft.page.templatePage)).join('')}</select></div>` : ''}
         ${photoView(`data:${draft.photo.mime};base64,${draft.photo.base64}`, draft.rows, true)}` : ''}
-      <div class="tools-row">${has ? button('移除此照片', 'remove-graded-page', null, 'ghost', disabled) : ''}
+      <div class="tools-row">${has && !draft.batch ? button('移除此照片', 'remove-graded-page', null, 'ghost', disabled) : ''}
         ${ready ? button('向左旋转', 'rotate-left', 'rotate', 'secondary', disabled) : ''}
         ${ready ? button('向右旋转', 'rotate-right', 'rotate', 'secondary', disabled) : ''}
         ${has ? button(draft.scanned ? '重新识别' : '识别错题', 'retry-photo', 'scan', 'primary', disabled) : ''}
         ${ready ? button(draft.drawing ? '取消框选' : '手动框选', 'draw', 'scan', 'secondary', `aria-pressed="${draft.drawing}" ${disabled}`) : ''}
-        ${lookupDocument(draft.documentId)?.example ? button('使用批改卷示例', 'review-sample', 'file', 'ghost', disabled) : ''}
+        ${lookupDocument(draft.documentId)?.example && !draft.batch ? button('使用批改卷示例', 'review-sample', 'file', 'ghost', disabled) : ''}
         ${has ? button('视觉复核', 'review-vision', 'spark', 'secondary', !data.vision_available ? 'disabled title="尚未配置视觉模型"' : disabled) : ''}</div>
       ${has && !data.vision_available ? '<p class="panel-caption">当前使用本机识别。在「API 设置」启用支持图片的模型后可复核漏题。</p>' : ''}
       ${draft.processing ? `<p class="notice" role="status">${draft.processing}</p>` : ''}
@@ -409,7 +414,9 @@ function capture() {
   const student = students().find(item => item.id === draft.student);
   const captions = {student: '只归档已确认的家庭情况主题词。', classroom: '记录这一天由任课老师观察到的具体表现。'};
   const document = lookupDocument(draft.documentId);
-  return `${heading(document ? '上传学生批改卷' : '伴学 · 随手录', document ? `核对学生和红叉对应的空白卷原题 · ${escape(document.title)}` : '在顶部选择学生，再选择记录场景。')}
+  return `${heading(draft.batch ? '核对批改卷' : document ? '上传学生批改卷' : '伴学 · 随手录',
+    document ? `核对学生和红叉对应的空白卷原题 · ${escape(document.title)}` : '在顶部选择学生，再选择记录场景。',
+    draft.batch ? `<a class="button secondary" href="#paper-batch/${escape(document.id)}">返回批量上传</a>` : '')}
   ${document ? '' : `<section class="picker-grid" aria-label="记录场景">${Object.entries(data.sources).map(([key, label]) => {
     const [name, tone] = sourceStyles[key];
     return `<button type="button" class="source-card ${draft.source === key ? 'active' : ''}" data-action="source" data-source="${key}" aria-pressed="${draft.source === key}" ${draft.saving ? 'disabled' : ''}>${tile(name, tone)}<strong>${escape(label)}</strong></button>`;
@@ -518,7 +525,7 @@ function rosterView() {
 function render() {
   if (!data) return;
   const view = currentView();
-  const routed = ['paper', 'capture'].includes(view) ? lookupDocument(routeValue()) : null;
+  const routed = ['paper', 'capture', 'paper-batch'].includes(view) ? lookupDocument(routeValue()) : null;
   if (routed && selectedClass !== routed.classroom) {
     selectedClass = routed.classroom;
     selectedStudent = undefined;
@@ -548,7 +555,7 @@ function render() {
   }).join('');
   document.querySelector('#top-actions').innerHTML = view === 'delivery-preview' ? '' : select('class-select', '当前班级',
     data.classes.map(item => option(item.name, item.name, item.name === selectedClass)).join('')) +
-    (admin ? '' : studentPicker(students(), view === 'capture' ? draft.student : personalViews.includes(view) ? currentStudent()?.id : selectedStudent,
+    (admin || view === 'paper-batch' || (view === 'capture' && draft.batch) ? '' : studentPicker(students(), view === 'capture' ? draft.student : personalViews.includes(view) ? currentStudent()?.id : selectedStudent,
       escape, icon('chevron')) +
       button('随手录', 'new', 'plus', 'primary', 'aria-label="随手录"'));
   const views = {
@@ -556,6 +563,8 @@ function render() {
     students: studentsView, roster: rosterView,
     homework: () => paperIndex('homework'), exam: () => paperIndex('exam'),
     paper: () => routed ? documentDetail(routed, students(), paperUI(), viewedPaperPages.get(routed.id) || 0)
+      : '<div class="panel">找不到对应试卷文档。</div>',
+    'paper-batch': () => routed ? batchView(routed, batchUpload(routed.id), students(), paperUI())
       : '<div class="panel">找不到对应试卷文档。</div>',
     'paper-new': () => templateEditor(templateDraft, data.topics, paperUI()),
     'mistake-bank': () => mistakeBank(data.documents || [], paperUI()),
@@ -604,7 +613,7 @@ async function preparePaperFile(file) {
 async function addPaperPhotos(files, blank, example = false) {
   const target = blank ? templateDraft : draft;
   const busy = blank ? 'busy' : 'processing';
-  if (!files.length || !target || (!blank && !target.documentId)) return;
+  if (!files.length || !target || (!blank && (!target.documentId || target.batch))) return;
   if (target[busy] || target.saving) return toast('当前照片正在处理，请稍后再添加。');
   const active = () => blank ? target === templateDraft && currentView() === 'paper-new'
     : target === draft && currentView() === 'capture';
@@ -861,6 +870,62 @@ function uploadGraded(documentId, studentId) {
   go(`capture/${doc.id}`);
 }
 
+function batchUpload(documentId) {
+  if (!batchUploads.has(documentId)) batchUploads.set(documentId, {entries: [], processing: ''});
+  return batchUploads.get(documentId);
+}
+
+async function addBatchPhotos(files) {
+  const doc = lookupDocument(routeValue());
+  if (!files.length || currentView() !== 'paper-batch' || !doc || !students().length) return;
+  const batch = batchUpload(doc.id);
+  if (batch.processing) return;
+  if (batch.entries.length + files.length > MAX_BATCH_PHOTOS) {
+    toast(`一次最多保留 ${MAX_BATCH_PHOTOS} 张待处理照片，请先归档部分再继续添加。`);
+    return;
+  }
+  const active = () => currentView() === 'paper-batch' && routeValue() === doc.id;
+  for (const [index, file] of Array.from(files).entries()) {
+    if (!active()) break;
+    batch.processing = `正在识别第 ${index + 1} / ${files.length} 张照片…`;
+    render();
+    const entry = Object.assign(emptyPaperPage(), {id: crypto.randomUUID(), name: file.name,
+      templatePage: doc.page_count === 1 ? 1 : null});
+    try {
+      entry.photo = await preparePaperFile(file);
+      entry.identity = await recognizePaperPage(entry, doc.id, {identifyStudent: true});
+      entry.studentId = entry.identity?.student_id;
+    } catch (error) {
+      entry.error = error.message;
+    }
+    batch.entries.push(entry);
+  }
+  batch.processing = '';
+  if (active()) render();
+}
+
+function updateBatchEntry(id, update) {
+  if (currentView() !== 'paper-batch') return;
+  const batch = batchUpload(routeValue());
+  const entry = batch.entries.find(item => item.id === id);
+  if (!entry || batch.processing) return;
+  update(entry, batch);
+  render();
+}
+
+function reviewBatchStudent(studentId) {
+  const doc = lookupDocument(routeValue());
+  if (!doc || currentView() !== 'paper-batch') return;
+  const batch = batchUpload(doc.id);
+  const group = batchGroups(batch, students()).groups.find(({student}) => student.id === studentId);
+  if (batch.processing || !group || group.entries.length > MAX_PAPER_PAGES ||
+      doc.submitted.some(entry => entry.student_id === studentId)) return;
+  draft = newDraft(studentId, doc);
+  draft.pages = [...group.entries].sort((a, b) => (a.templatePage || 0) - (b.templatePage || 0));
+  draft.batch = batch;
+  go(`capture/${doc.id}`);
+}
+
 function showPaperQuestion(docId, questionId) {
   const doc = lookupDocument(docId);
   const question = doc?.questions.find(item => item.id === questionId);
@@ -972,11 +1037,15 @@ async function importRoster(file) {
 }
 
 async function recognizePhoto(target, vision = false) {
-  const page = target.page;
+  await recognizePaperPage(target.page, target.documentId, {vision});
+  target.noErrors = false;
+}
+
+async function recognizePaperPage(page, documentId, {vision = false, identifyStudent = false} = {}) {
   const model = data.model_api;
   const visionTarget = vision && model ? [model.provider, model.host, model.model] : undefined;
-  const result = await api('/api/ocr', {photo: page.photo.base64, document_id: target.documentId, template_page: page.manualPage,
-    vision, vision_target: visionTarget});
+  const result = await api('/api/ocr', {photo: page.photo.base64, document_id: documentId, template_page: page.manualPage,
+    vision, vision_target: visionTarget, identify_student: identifyStudent});
   if (result.photo) page.photo = {base64: result.photo, mime: result.mime, previewReady: true};
   if (!vision || result.mode === 'hybrid' || !page.scanned) {
     const selected = result.template_page ?? page.manualPage;
@@ -994,7 +1063,7 @@ async function recognizePhoto(target, vision = false) {
   }
   page.message = result.message;
   page.scanned = !result.retry;
-  target.noErrors = false;
+  return result.identity;
 }
 
 async function retryPhoto(vision = false) {
@@ -1222,12 +1291,16 @@ async function archive(withDiagnosis = false) {
   try {
     const saved = await api('/api/records', payload);
     await load();
+    if (target.batch) {
+      const savedPages = new Set(target.pages);
+      target.batch.entries = target.batch.entries.filter(entry => !savedPages.has(entry));
+    }
     if (paper) reports.clear();
     if (target === draft && currentView() === 'capture') {
       selectedStudent = target.student;
       draft = null;
       recordFilter = 'all';
-      go(doc ? `paper/${doc.id}` : 'students');
+      go(doc ? `${target.batch ? 'paper-batch' : 'paper'}/${doc.id}` : 'students');
       if (withDiagnosis) openDiagnosis(saved.id, true);
     } else render();
     toast(paper ? '已归档，个人档案和班级统计已更新。' : '已归档到学生个人档案。');
@@ -1292,10 +1365,10 @@ function changeClass(name) {
   localStorage.setItem('bxm-class', selectedClass);
   selectedStudent = undefined;
   recordFilter = 'all';
-  if (draft) draft.student = '';
+  if (draft && !draft.batch) draft.student = '';
   if (currentView() === 'paper-new') templateDraft.classroom = name;
   const doc = lookupDocument(routeValue());
-  if (doc && ['paper', 'capture'].includes(currentView()) && doc.classroom !== name) {
+  if (doc && ['paper', 'capture', 'paper-batch'].includes(currentView()) && doc.classroom !== name) {
     go(doc.source);
     return;
   }
@@ -1325,6 +1398,24 @@ document.addEventListener('click', event => {
     'print-delivery': () => window.print(),
     'new-paper': () => openTemplate(source),
     'upload-graded': () => uploadGraded(id, student),
+    'batch-choose': () => PAGE.querySelector('#batch-paper-file')?.click(),
+    'batch-copy-header': async () => {
+      try {
+        await navigator.clipboard.writeText(PAPER_HEADER);
+        toast('卷首格式已复制。');
+      } catch {
+        toast('请选中卷首示例文字复制。');
+      }
+    },
+    'batch-remove': () => updateBatchEntry(id, (entry, batch) => {
+      batch.entries = batch.entries.filter(item => item !== entry);
+    }),
+    'batch-preview': () => {
+      const entry = batchUpload(routeValue()).entries.find(item => item.id === id);
+      if (entry?.photo?.previewReady) showDialog('批改卷原图', entry.name,
+        photoView(`data:${entry.photo.mime};base64,${entry.photo.base64}`, [], false));
+    },
+    'batch-review': () => reviewBatchStudent(Number(student)),
     'paper-question': () => showPaperQuestion(id, question),
     'paper-view-page': () => { viewedPaperPages.set(routeValue(), Number(index)); render(); },
     'template-page': () => changePhotoPage(templateDraft, Number(index)),
@@ -1417,6 +1508,12 @@ document.addEventListener('change', event => {
   if (el.id === 'class-select') {
     changeClass(el.value);
   } else if (el.id === 'template-file') addPaperPhotos(el.files, true);
+  else if (el.id === 'batch-paper-file') addBatchPhotos(el.files);
+  else if (el.dataset.batchEntry) updateBatchEntry(el.dataset.batchEntry, entry => {
+    const chosen = students().find(student => student.id === Number(el.value));
+    entry.studentId = chosen?.id;
+    entry.manual = Boolean(chosen);
+  });
   else if (el.id === 'template-date') templateDraft.date = el.value;
   else if (el.id === 'graded-no-errors') draft.noErrors = el.checked;
   else if (el.dataset.templateField === 'visual_type') render();
@@ -1569,7 +1666,8 @@ PAGE.addEventListener('drop', event => {
   const files = transfer.files.length ? Array.from(transfer.files)
     : Array.from(transfer.items || []).filter(item => item.kind === 'file').map(item => item.getAsFile()).filter(Boolean);
   if (!files.length) return toast('请拖入本地图片文件，例如 PNG 或 JPG。');
-  addPaperPhotos(files, area.dataset.paperDrop === 'template');
+  if (area.dataset.paperDrop === 'batch') addBatchPhotos(files);
+  else addPaperPhotos(files, area.dataset.paperDrop === 'template');
 });
 DIALOG.addEventListener('close', () => {
   cameraStream?.getTracks().forEach(track => track.stop());
