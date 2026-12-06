@@ -2,6 +2,8 @@
 
 面向中小学教师的本地学情工作台。老师上传一份空白卷和一批学生批改卷，核对错题后，可以查看每道题有哪些学生出错、每个知识点涉及多少人，以及一名学生历次作业和考试的记录。
 
+**v1.0.1 更新**　出卷前可下载 Word 模板。批量上传时按卷首姓名和学号匹配本班学生，未匹配照片单独列出，其他学生可继续核对归档。[查看更新公告](https://github.com/class-bee/ClassBee/releases/tag/v1.0.1)
+
 ## 看演示
 
 下载仓库后，用浏览器打开根目录的 **展示页.html**。页面包含产品介绍和实机演示入口。想操作其中的工作台，先按下节启动本机服务。只看网页设计和产品介绍，可以单独打开 **竞演/Ink-Portfolio.html**。展示页的动画库通过 CDN 加载，建议联网观看。
@@ -11,7 +13,7 @@
 需要 Python 3.9 或以上版本。启动服务使用 Python 标准库。完整的试卷识别流程需要 macOS 和 Xcode Command Line Tools，首次运行时会编译 Swift 识别组件。
 
 ```sh
-git clone https://github.com/MoonPostman1/ClassBee.git
+git clone https://github.com/class-bee/ClassBee.git
 cd ClassBee
 ./start.sh --open
 ```
