@@ -19,6 +19,12 @@ class PaperIdentityTests(unittest.TestCase):
         for fragment in ("姓名：林小宇", "学号：1"):
             self.assertEqual(identify([line(fragment)], ROSTER)["status"], "unreadable")
 
+    def test_numbered_demo_names_must_also_match_the_roster(self):
+        roster = [{"id": 45, "name": "学生45", "number": "45"}]
+        self.assertEqual(identify([line("姓名：学生45 学号：45")], roster)["student_id"], 45)
+        self.assertEqual(identify([line("姓名：学生44 学号：45")], roster)["status"], "conflict")
+        self.assertIsNone(identify([line("姓名：45 学号：45")], roster)["student_id"])
+
     def test_conflicting_fields_and_unknown_student_are_not_assigned(self):
         examples = [("姓名：林小宇 学号：2", "conflict"), ("姓名：林小宇 学号：9", "not_found"),
                     ("姓名：林小宇 学号：1 学号：3", "conflict")]

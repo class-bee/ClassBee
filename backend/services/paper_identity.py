@@ -4,7 +4,7 @@ from unicodedata import normalize
 
 FIELD = re.compile(r"姓名|学号")
 NUMBER = re.compile(r"[1-9][0-9]{0,11}")
-NAME = re.compile(r"[^\W\d_]+(?:[·.\-][^\W\d_]+)*")
+NAME = re.compile(r"[^\W\d_]+(?:[·.\-][^\W\d_]+)*[0-9]*")
 
 
 def compact(text):
